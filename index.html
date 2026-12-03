@@ -195,14 +195,22 @@
       const top = 0; // Dashboard already reserves top padding.
       const left = parseFloat(safe.paddingLeft) || 0;
       const right = parseFloat(safe.paddingRight) || 0;
-      const bottom = standalone && mobile ? 8 : 0; // Internal navigation already reserves 24px.
-      const h = Math.min(window.innerHeight, vv ? vv.height : window.innerHeight);
+      const bottom = 0; // No extra outer margin.
+      const h = standalone && mobile ? Math.max(window.innerHeight, document.documentElement.clientHeight, vv ? vv.height : 0) : (vv ? vv.height : window.innerHeight);
       const w = Math.min(window.innerWidth, vv ? vv.width : window.innerWidth);
       viewport.style.top = top + 'px';
       viewport.style.left = left + 'px';
       viewport.style.width = Math.max(1, Math.floor(w - left - right)) + 'px';
       viewport.style.height = Math.max(1, Math.floor(h - top - bottom)) + 'px';
     }
+    // Only accept the cosmetic theme signal from Apps Script origins.
+    window.addEventListener('message', event => {
+      if (!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)) return;
+      if (!event.data || event.data.type !== 'pokedash-theme') return;
+      const theme = event.data.theme;
+      if (theme !== 'light' && theme !== 'dark') return;
+      document.documentElement.style.setProperty('--bg', theme === 'dark' ? '#151b22' : '#eff2f4');
+    });
     let pending = 0;
     function scheduleFit() {
       cancelAnimationFrame(pending);
