@@ -58,6 +58,7 @@
       width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
       height: 100vh;
       height: 100dvh;
+      height: var(--edge-height, 100dvh);
       overflow: hidden;
     }
     #safe-area-probe {
@@ -178,7 +179,7 @@
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=edge3"
+    src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=edge4"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
@@ -194,6 +195,9 @@
     function fitViewport() {
       const safe = getComputedStyle(probe);
       const vv = window.visualViewport;
+      // Use full screen layout height, not a viewport reduced by safe areas.
+      const h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, vv ? vv.height : 0);
+      if (h > 0) viewport.style.setProperty('--edge-height', h + 'px');
       const rect = viewport.getBoundingClientRect();
       const bottom = parseFloat(safe.paddingBottom) || 0;
       const top = parseFloat(safe.paddingTop) || 0;
@@ -222,13 +226,14 @@
       pending = requestAnimationFrame(fitViewport);
     }
     window.addEventListener('resize', scheduleFit);
-    window.addEventListener('pageshow', scheduleFit);
+    window.addEventListener('pageshow', refreshFit);
+    function refreshFit(){ scheduleFit(); [100,350,800,1500,2500].forEach(ms=>setTimeout(scheduleFit,ms)); }
+    window.addEventListener('focus', refreshFit);
     window.addEventListener('orientationchange', () => { scheduleFit(); setTimeout(scheduleFit, 350); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleFit(); setTimeout(scheduleFit, 300); setTimeout(scheduleFit, 1000); } });
     fitViewport();
-    setTimeout(scheduleFit, 350);
-    setTimeout(scheduleFit, 1500);
+    refreshFit();
     let frameLoaded = false;
     let minTimeElapsed = false;
 
@@ -253,7 +258,7 @@
     // Nasconde lo splash appena Apps Script risponde
     frame.addEventListener('load', () => {
       frameLoaded = true;
-      scheduleFit();
+      refreshFit();
       tryHideSplash();
     });
 
