@@ -53,10 +53,10 @@
 
     #app-viewport {
       position: absolute;
-      top: env(safe-area-inset-top, 0px);
+      top: 0;
       left: env(safe-area-inset-left, 0px);
       width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-      height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      height: 100dvh;
       overflow: hidden;
     }
     #safe-area-probe {
@@ -192,10 +192,10 @@
     function fitViewport() {
       const vv = window.visualViewport;
       const safe = getComputedStyle(probe);
-      const top = parseFloat(safe.paddingTop) || 0;
+      const top = 0; // Dashboard already reserves top padding.
       const left = parseFloat(safe.paddingLeft) || 0;
       const right = parseFloat(safe.paddingRight) || 0;
-      const bottom = Math.max(parseFloat(safe.paddingBottom) || 0, standalone && mobile ? 34 : 0);
+      const bottom = standalone && mobile ? 8 : 0; // Internal navigation already reserves 24px.
       const h = Math.min(window.innerHeight, vv ? vv.height : window.innerHeight);
       const w = Math.min(window.innerWidth, vv ? vv.width : window.innerWidth);
       viewport.style.top = top + 'px';
