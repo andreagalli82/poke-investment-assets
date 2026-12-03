@@ -56,6 +56,7 @@
       top: 0;
       left: env(safe-area-inset-left, 0px);
       width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      height: 100vh;
       height: 100dvh;
       overflow: hidden;
     }
@@ -177,7 +178,7 @@
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec"
+    src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=edge3"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
@@ -189,20 +190,24 @@
     const probe = document.getElementById('safe-area-probe');
     const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
     const mobile = matchMedia('(pointer: coarse)').matches;
+    let childWindow = null, childOrigin = null;
     function fitViewport() {
-      const vv = window.visualViewport;
       const safe = getComputedStyle(probe);
-      const top = 0; // Dashboard already reserves top padding.
-      const left = parseFloat(safe.paddingLeft) || 0;
-      const right = parseFloat(safe.paddingRight) || 0;
-      const bottom = 0; // No extra outer margin.
-      const h = standalone && mobile ? Math.max(window.innerHeight, document.documentElement.clientHeight, vv ? vv.height : 0) : (vv ? vv.height : window.innerHeight);
-      const w = Math.min(window.innerWidth, vv ? vv.width : window.innerWidth);
-      viewport.style.top = top + 'px';
-      viewport.style.left = left + 'px';
-      viewport.style.width = Math.max(1, Math.floor(w - left - right)) + 'px';
-      viewport.style.height = Math.max(1, Math.floor(h - top - bottom)) + 'px';
+      const vv = window.visualViewport;
+      const rect = viewport.getBoundingClientRect();
+      const bottom = parseFloat(safe.paddingBottom) || 0;
+      const top = parseFloat(safe.paddingTop) || 0;
+      if (childWindow) childWindow.postMessage({type:'pokedash-layout-v3',
+        top:top, bottom:bottom, height:rect.height,
+        visibleHeight:vv ? vv.height : window.innerHeight,
+        standalone:standalone}, childOrigin);
     }
+    window.addEventListener('message', event => {
+      if (!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)) return;
+      if (!event.data || event.data.type !== 'pokedash-layout-request-v3' || !event.source) return;
+      childWindow = event.source; childOrigin = event.origin;
+      fitViewport();
+    });
     // Only accept the cosmetic theme signal from Apps Script origins.
     window.addEventListener('message', event => {
       if (!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)) return;
@@ -220,6 +225,7 @@
     window.addEventListener('pageshow', scheduleFit);
     window.addEventListener('orientationchange', () => { scheduleFit(); setTimeout(scheduleFit, 350); });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleFit(); setTimeout(scheduleFit, 300); setTimeout(scheduleFit, 1000); } });
     fitViewport();
     setTimeout(scheduleFit, 350);
     setTimeout(scheduleFit, 1500);
@@ -227,6 +233,7 @@
     let minTimeElapsed = false;
 
     function hideSplash() {
+      if (!splash.isConnected) return;
       splash.classList.add('hidden');
       setTimeout(() => splash.remove(), 500);
     }
