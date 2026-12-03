@@ -42,12 +42,10 @@
 
     /* Contenitore a schermo intero per Apps Script */
 #app-frame {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
+      position: absolute;
+      inset: 0;
       width: 100%;
-      height: calc(100dvh - env(safe-area-inset-bottom, 0px));
+      height: 100%;
       border: none;
       display: block;
       z-index: 1;
