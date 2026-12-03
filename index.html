@@ -52,20 +52,19 @@
     }
 
     #app-viewport {
-      position: relative;
-      margin: 0;
-      width: 100%;
-      height: 100%;
+      position: absolute;
+      top: env(safe-area-inset-top, 0px);
+      left: env(safe-area-inset-left, 0px);
+      width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
       overflow: hidden;
     }
-
-    body {
-      height: 100vh;
-      height: 100dvh;
-      padding: env(safe-area-inset-top, 0px)
-               env(safe-area-inset-right, 0px)
-               env(safe-area-inset-bottom, 0px)
-               env(safe-area-inset-left, 0px);
+    #safe-area-probe {
+      position: absolute;
+      visibility: hidden;
+      pointer-events: none;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+               env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     }
 
     /* Schermata di benvenuto animata (Splash Screen) */
@@ -173,6 +172,7 @@
   </div>
 
   <!-- Web App Google Apps Script -->
+  <div id="safe-area-probe" aria-hidden="true"></div>
   <main id="app-viewport">
   <iframe 
     id="app-frame" 
@@ -185,6 +185,36 @@
   <script>
     const splash = document.getElementById('splash');
     const frame = document.getElementById('app-frame');
+    const viewport = document.getElementById('app-viewport');
+    const probe = document.getElementById('safe-area-probe');
+    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    function fitViewport() {
+      const vv = window.visualViewport;
+      const safe = getComputedStyle(probe);
+      const top = parseFloat(safe.paddingTop) || 0;
+      const left = parseFloat(safe.paddingLeft) || 0;
+      const right = parseFloat(safe.paddingRight) || 0;
+      const bottom = Math.max(parseFloat(safe.paddingBottom) || 0, standalone && mobile ? 34 : 0);
+      const h = Math.min(window.innerHeight, vv ? vv.height : window.innerHeight);
+      const w = Math.min(window.innerWidth, vv ? vv.width : window.innerWidth);
+      viewport.style.top = top + 'px';
+      viewport.style.left = left + 'px';
+      viewport.style.width = Math.max(1, Math.floor(w - left - right)) + 'px';
+      viewport.style.height = Math.max(1, Math.floor(h - top - bottom)) + 'px';
+    }
+    let pending = 0;
+    function scheduleFit() {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(fitViewport);
+    }
+    window.addEventListener('resize', scheduleFit);
+    window.addEventListener('pageshow', scheduleFit);
+    window.addEventListener('orientationchange', () => { scheduleFit(); setTimeout(scheduleFit, 350); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
+    fitViewport();
+    setTimeout(scheduleFit, 350);
+    setTimeout(scheduleFit, 1500);
     let frameLoaded = false;
     let minTimeElapsed = false;
 
@@ -208,6 +238,7 @@
     // Nasconde lo splash appena Apps Script risponde
     frame.addEventListener('load', () => {
       frameLoaded = true;
+      scheduleFit();
       tryHideSplash();
     });
 
