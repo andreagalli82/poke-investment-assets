@@ -71,10 +71,11 @@
 
     /* Schermata di benvenuto animata (Splash Screen) */
     #splash {
-      position: fixed;
-      inset: 0;
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: var(--splash-height, 100dvh);
       z-index: 10;
-      pointer-events: none;
+      pointer-events: auto;
       background-color: var(--bg);
       display: flex;
       flex-direction: column;
@@ -96,7 +97,7 @@
       border-radius: 22px;
       overflow: hidden;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
-      animation: popIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: none;
     }
 
     .logo-wrap img {
@@ -171,6 +172,8 @@
     <div class="splash-title">Pokémon Investment</div>
     <div class="splash-sub">Dashboard Portfolio</div>
     <div class="loader-bar"></div>
+    <div id="startup-status" role="status" style="color:var(--muted);text-align:center;max-width:85%"></div>
+    <button id="retry" hidden style="padding:12px 20px;border-radius:20px;border:1px solid var(--muted);background:var(--bg);color:var(--text)">Riprova</button>
   </div>
 
   <!-- Web App Google Apps Script -->
@@ -179,7 +182,7 @@
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=edge5"
+    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc1"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
@@ -196,8 +199,11 @@
       const safe = getComputedStyle(probe);
       const vv = window.visualViewport;
       // Use full screen layout height, not a viewport reduced by safe areas.
-      const h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, vv ? vv.height : 0);
-      if (h > 0) viewport.style.setProperty('--edge-height', h + 'px');
+      const h = vv && Math.abs(vv.scale-1)<0.02 ? vv.height : window.innerHeight;
+      if (h > 0) {
+        viewport.style.setProperty('--edge-height', Math.round(h) + 'px');
+        if (!splash.style.getPropertyValue('--splash-height')) splash.style.setProperty('--splash-height',Math.round(h)+'px');
+      }
       const rect = viewport.getBoundingClientRect();
       const bottom = parseFloat(safe.paddingBottom) || 0;
       const top = parseFloat(safe.paddingTop) || 0;
@@ -234,38 +240,27 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleFit(); setTimeout(scheduleFit, 300); setTimeout(scheduleFit, 1000); } });
     fitViewport();
     refreshFit();
-    let frameLoaded = false;
-    let minTimeElapsed = false;
-
-    function hideSplash() {
-      if (!splash.isConnected) return;
-      splash.classList.add('hidden');
-      setTimeout(() => splash.remove(), 500);
+    let ready=false, started=0, watchdog, revealTimer, attempt=0;
+    const status=document.getElementById('startup-status'), retry=document.getElementById('retry');
+    function reveal(){
+      clearTimeout(watchdog); clearTimeout(revealTimer);
+      revealTimer=setTimeout(()=>{if(ready){fitViewport();splash.classList.add('hidden');}},Math.max(0,1200-(Date.now()-started)));
     }
-
-    function tryHideSplash() {
-      if (frameLoaded && minTimeElapsed) {
-        hideSplash();
-      }
-    }
-
-    // Durata minima dell'animazione (1.2 secondi) per renderla fluida
-    setTimeout(() => {
-      minTimeElapsed = true;
-      tryHideSplash();
-    }, 1200);
-
-    // Nasconde lo splash appena Apps Script risponde
-    frame.addEventListener('load', () => {
-      frameLoaded = true;
-      refreshFit();
-      tryHideSplash();
+    function failure(message){status.textContent=message;retry.hidden=false;}
+    window.addEventListener('message',event=>{
+      if(!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)||!event.data)return;
+      if(event.data.type==='pokedash-ready-rc1'){ready=true;reveal();}
+      if(event.data.type==='pokedash-error-rc1'&&!ready)failure('Caricamento non riuscito. Riprova.');
     });
-
-    // Fallback di sicurezza: nasconde comunque lo splash dopo 4 secondi
-    setTimeout(() => {
-      hideSplash();
-    }, 4000);
+    function start(){
+      ready=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);
+      splash.classList.remove('hidden');status.textContent='';retry.hidden=true;
+      frame.src=frame.dataset.src+(attempt++?'&retry='+Date.now():'');
+      watchdog=setTimeout(()=>{if(!ready)failure('Il caricamento richiede più tempo del previsto.');},25000);
+    }
+    retry.addEventListener('click',start);
+    frame.addEventListener('load',refreshFit);
+    start();
   </script>
 
 </body>
