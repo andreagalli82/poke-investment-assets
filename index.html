@@ -161,8 +161,11 @@
       100% { transform: translateX(250%); }
     }
   
-    html,body { position:fixed; inset:0; overscroll-behavior:none; }
-    #app-viewport,#splash { top:0; bottom:auto; height:100vh; height:100dvh; }
+    html,body { position:relative; margin:0; overscroll-behavior:none; }
+    #app-viewport,#splash { position:absolute; top:var(--view-y,0px); left:var(--view-x,0px); right:auto; bottom:auto; width:var(--view-w,100%); height:var(--view-h,100vh); }
+    @supports(height:100dvh){#app-viewport,#splash{height:var(--view-h,100dvh)}}
+    #recovery {position:absolute;z-index:20;top:calc(var(--view-y,0px) + max(48px,env(safe-area-inset-top,0px)));right:12px;padding:8px;border:1px solid var(--muted);border-radius:12px;background:var(--bg);color:var(--text);font-size:12px;}
+
     #splash { display:block; }
     .splash-core { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:16px; width:100%; }
     .startup-actions { position:absolute; top:calc(50% + 115px); left:0; right:0; display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:0 12px; }
@@ -191,95 +194,60 @@
   </div>
 
   <!-- Web App Google Apps Script -->
-  <div id="safe-area-probe" aria-hidden="true"></div>
+  <button id="recovery" hidden type="button">Ricarica pagina</button>
   <main id="app-viewport">
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc4"
+    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc5"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
 
   <script>
-    const splash = document.getElementById('splash');
-    const frame = document.getElementById('app-frame');
-    const viewport = document.getElementById('app-viewport');
-    const probe = document.getElementById('safe-area-probe');
-    const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-    const mobile = matchMedia('(pointer: coarse)').matches;
-    let childWindow = null, childOrigin = null;
-    function fitViewport() {
-      const safe = getComputedStyle(probe);
-      const vv = window.visualViewport;
-      const rect = viewport.getBoundingClientRect();
-      const bottom = parseFloat(safe.paddingBottom) || 0;
-      const top = parseFloat(safe.paddingTop) || 0;
-      if (childWindow) childWindow.postMessage({type:'pokedash-layout-v3',
-        top:top, bottom:bottom, height:rect.height,
-        visibleHeight:Math.min(rect.height, vv && Math.abs(vv.scale-1)<0.02 ? vv.height : rect.height),
-        standalone:standalone}, childOrigin);
+  (()=>{
+    const root=document.documentElement, splash=document.getElementById('splash');
+    const viewport=document.getElementById('app-viewport');
+    const status=document.getElementById('startup-status'), retry=document.getElementById('retry'), proceed=document.getElementById('continue'), recovery=document.getElementById('recovery');
+    let frame=document.getElementById('app-frame'), started=0, attempt=0, loaded=false, confirmed=false, revealed=false, timers=[], geometry='';
+    const base=frame.dataset.src;
+    function measure(){
+      const v=window.visualViewport;
+      if(v && Math.abs(v.scale-1)>.02)return;
+      const w=v?v.width:document.documentElement.clientWidth, h=v?v.height:window.innerHeight;
+      if(!Number.isFinite(w)||!Number.isFinite(h)||w<100||h<100)return;
+      const x=v?Math.max(0,v.pageLeft):0, y=v?Math.max(0,v.pageTop):0;
+      const vals=[x,y,w,h].map(Math.round), key=vals.join(',');
+      if(key===geometry)return; geometry=key;
+      ['x','y','w','h'].forEach((k,i)=>root.style.setProperty('--view-'+k,vals[i]+'px'));
     }
-    window.addEventListener('message', event => {
-      if (!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)) return;
-      if (!event.data || event.data.type !== 'pokedash-layout-request-v3' || !event.source) return;
-      childWindow = event.source; childOrigin = event.origin;
-      fitViewport();
-    });
-    // Only accept the cosmetic theme signal from Apps Script origins.
-    window.addEventListener('message', event => {
-      if (!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)) return;
-      if (!event.data || event.data.type !== 'pokedash-theme') return;
-      const theme = event.data.theme;
-      if (theme !== 'light' && theme !== 'dark') return;
-      document.documentElement.style.setProperty('--bg', theme === 'dark' ? '#151b22' : '#eff2f4');
-    });
-    let pending = 0;
-    function scheduleFit() {
-      cancelAnimationFrame(pending);
-      pending = requestAnimationFrame(fitViewport);
-    }
-    window.addEventListener('resize', scheduleFit);
-    window.addEventListener('pageshow', refreshFit);
-    function refreshFit(){ scheduleFit(); [100,350,800,1500,2500].forEach(ms=>setTimeout(scheduleFit,ms)); }
-    window.addEventListener('focus', refreshFit);
-    window.addEventListener('orientationchange', () => { scheduleFit(); setTimeout(scheduleFit, 350); });
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleFit(); setTimeout(scheduleFit, 300); setTimeout(scheduleFit, 1000); } });
-    fitViewport();
-    refreshFit();
-    let ready=false, mounted=false, started=0, watchdog, revealTimer, attempt=0, revealed=false;
-    const status=document.getElementById('startup-status'), retry=document.getElementById('retry'), proceed=document.getElementById('continue');
-    function reveal(){
-      if(revealed || revealTimer) return;
-      clearTimeout(watchdog);
-      revealTimer=setTimeout(()=>{
-        revealTimer=null; revealed=true;
-        splash.remove();
-        frame.style.pointerEvents='auto';
-        viewport.style.pointerEvents='auto';
-        fitViewport();
-      },Math.max(0,1200-(Date.now()-started)));
-    }
-    function failure(message){if(revealed)return;status.textContent=message;retry.hidden=false;proceed.hidden=false;}
-    window.addEventListener('message',event=>{
-      if(!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)||!event.data)return;
-      if(event.data.type==='pokedash-mounted-rc4'){mounted=true;refreshFit();reveal();}
-      if(event.data.type==='pokedash-ready-rc4'){ready=true;mounted=true;refreshFit();reveal();}
-      if(event.data.type==='pokedash-error-rc4'&&!mounted)failure('Caricamento non riuscito. Riprova.');
+    let resizeTimer;
+    function settle(){clearTimeout(resizeTimer);resizeTimer=setTimeout(measure,100);}
+    function resume(){measure();[150,400,900,1800].forEach(t=>setTimeout(measure,t));}
+    window.addEventListener('resize',settle);window.addEventListener('orientationchange',resume);window.addEventListener('pageshow',resume);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume();});
+    if(window.visualViewport){visualViewport.addEventListener('resize',settle);visualViewport.addEventListener('scroll',settle);}
+    function later(fn,ms){const id=attempt;timers.push(setTimeout(()=>{if(id===attempt)fn();},ms));}
+    function reveal(){if(revealed)return;revealed=true;measure();splash.remove();recovery.hidden=confirmed;}
+    function showSoon(){later(reveal,Math.max(0,1200-(Date.now()-started)));}
+    function isChild(source){try{for(let i=0;source&&i<12;i++){if(source===frame.contentWindow)return true;const parent=source.parent;if(parent===source)break;source=parent;}}catch(e){}return false;}
+    window.addEventListener('message',e=>{
+      if(!/^https:\/\/(?:script\.google\.com|[a-z0-9.-]+\.googleusercontent\.com)$/.test(e.origin)||!isChild(e.source)||!e.data)return;
+      if(e.data.type==='pokedash-mounted-v7'||e.data.type==='pokedash-ready-v7'){confirmed=true;recovery.hidden=true;showSoon();}
+      if(e.data.type==='pokedash-theme'&&['light','dark'].includes(e.data.theme))root.style.setProperty('--bg',e.data.theme==='dark'?'#151b22':'#eff2f4');
     });
     function start(){
-      ready=false;mounted=false;revealed=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);revealTimer=null;
-      if(!splash.isConnected)document.body.prepend(splash);
-      childWindow=null;childOrigin=null;
-      splash.classList.remove('hidden');status.textContent='';retry.hidden=true;proceed.hidden=true;
-      frame.src=frame.dataset.src+'&attempt='+Date.now()+'-'+(++attempt);
-      watchdog=setTimeout(()=>{if(!mounted)failure('Caricamento lento. Puoi riprovare o mostrare la pagina.');},15000);
+      timers.forEach(clearTimeout);timers=[];attempt++;started=Date.now();loaded=false;confirmed=false;revealed=false;
+      if(!splash.isConnected)document.body.prepend(splash);status.textContent='';retry.hidden=true;proceed.hidden=true;recovery.hidden=true;
+      const next=document.createElement('iframe');next.id='app-frame';next.title='Pokémon Investment Dashboard';next.allow='clipboard-read; clipboard-write';
+      next.addEventListener('load',()=>{if(frame!==next)return;loaded=true;resume();later(showSoon,500);});
+      next.src=base+'&attempt='+Date.now()+'-'+attempt;frame.replaceWith(next);frame=next;resume();
+      later(()=>{if(!revealed){status.textContent='Caricamento lento. Puoi riprovare o aprire la pagina.';retry.hidden=false;proceed.hidden=false;}},12000);
+      later(()=>{if(!revealed)reveal();},20000);
     }
-    retry.addEventListener('click',start);
-    proceed.addEventListener('click',reveal);
-    frame.addEventListener('load',refreshFit);
+    retry.addEventListener('click',start);proceed.addEventListener('click',reveal);recovery.addEventListener('click',start);
     start();
+  })();
   </script>
 
 </body>
