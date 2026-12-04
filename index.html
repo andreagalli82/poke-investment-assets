@@ -196,7 +196,7 @@
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc3"
+    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc4"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
@@ -248,21 +248,29 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleFit(); setTimeout(scheduleFit, 300); setTimeout(scheduleFit, 1000); } });
     fitViewport();
     refreshFit();
-    let ready=false, mounted=false, started=0, watchdog, revealTimer, attempt=0;
+    let ready=false, mounted=false, started=0, watchdog, revealTimer, attempt=0, revealed=false;
     const status=document.getElementById('startup-status'), retry=document.getElementById('retry'), proceed=document.getElementById('continue');
     function reveal(){
-      clearTimeout(watchdog); clearTimeout(revealTimer);
-      revealTimer=setTimeout(()=>{fitViewport();splash.classList.add('hidden');},Math.max(0,1200-(Date.now()-started)));
+      if(revealed || revealTimer) return;
+      clearTimeout(watchdog);
+      revealTimer=setTimeout(()=>{
+        revealTimer=null; revealed=true;
+        splash.remove();
+        frame.style.pointerEvents='auto';
+        viewport.style.pointerEvents='auto';
+        fitViewport();
+      },Math.max(0,1200-(Date.now()-started)));
     }
-    function failure(message){status.textContent=message;retry.hidden=false;proceed.hidden=false;}
+    function failure(message){if(revealed)return;status.textContent=message;retry.hidden=false;proceed.hidden=false;}
     window.addEventListener('message',event=>{
       if(!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)||!event.data)return;
-      if(event.data.type==='pokedash-mounted-rc3'){mounted=true;refreshFit();reveal();}
-      if(event.data.type==='pokedash-ready-rc3'){ready=true;mounted=true;refreshFit();reveal();}
-      if(event.data.type==='pokedash-error-rc3'&&!mounted)failure('Caricamento non riuscito. Riprova.');
+      if(event.data.type==='pokedash-mounted-rc4'){mounted=true;refreshFit();reveal();}
+      if(event.data.type==='pokedash-ready-rc4'){ready=true;mounted=true;refreshFit();reveal();}
+      if(event.data.type==='pokedash-error-rc4'&&!mounted)failure('Caricamento non riuscito. Riprova.');
     });
     function start(){
-      ready=false;mounted=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);
+      ready=false;mounted=false;revealed=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);revealTimer=null;
+      if(!splash.isConnected)document.body.prepend(splash);
       childWindow=null;childOrigin=null;
       splash.classList.remove('hidden');status.textContent='';retry.hidden=true;proceed.hidden=true;
       frame.src=frame.dataset.src+'&attempt='+Date.now()+'-'+(++attempt);
