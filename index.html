@@ -160,20 +160,34 @@
       0% { transform: translateX(-100%); }
       100% { transform: translateX(250%); }
     }
+  
+    html,body { position:fixed; inset:0; overscroll-behavior:none; }
+    #app-viewport,#splash { top:0; bottom:auto; height:100vh; height:100dvh; }
+    #splash { display:block; }
+    .splash-core { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:16px; width:100%; }
+    .startup-actions { position:absolute; top:calc(50% + 115px); left:0; right:0; display:flex; flex-wrap:wrap; justify-content:center; gap:8px; padding:0 12px; }
+    #startup-status { width:100%; }
+    [hidden] { display:none!important; }
+    .splash-title,.splash-sub,.loader-bar { animation:none; opacity:1; }
   </style>
 </head>
 <body>
 
   <!-- Schermata animata iniziale -->
   <div id="splash">
+    <div class="splash-core">
     <div class="logo-wrap">
       <img src="./icon.png" alt="Logo">
     </div>
     <div class="splash-title">Pokémon Investment</div>
     <div class="splash-sub">Dashboard Portfolio</div>
     <div class="loader-bar"></div>
+    </div>
+    <div class="startup-actions">
     <div id="startup-status" role="status" style="color:var(--muted);text-align:center;max-width:85%"></div>
     <button id="retry" hidden style="padding:12px 20px;border-radius:20px;border:1px solid var(--muted);background:var(--bg);color:var(--text)">Riprova</button>
+    <button id="continue" hidden style="padding:12px 20px;border-radius:20px;border:1px solid var(--muted);background:var(--bg);color:var(--text)">Mostra dashboard</button>
+    </div>
   </div>
 
   <!-- Web App Google Apps Script -->
@@ -182,7 +196,7 @@
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc2"
+    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc3"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
@@ -234,25 +248,28 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { scheduleFit(); setTimeout(scheduleFit, 300); setTimeout(scheduleFit, 1000); } });
     fitViewport();
     refreshFit();
-    let ready=false, started=0, watchdog, revealTimer, attempt=0;
-    const status=document.getElementById('startup-status'), retry=document.getElementById('retry');
+    let ready=false, mounted=false, started=0, watchdog, revealTimer, attempt=0;
+    const status=document.getElementById('startup-status'), retry=document.getElementById('retry'), proceed=document.getElementById('continue');
     function reveal(){
       clearTimeout(watchdog); clearTimeout(revealTimer);
-      revealTimer=setTimeout(()=>{if(ready){fitViewport();splash.classList.add('hidden');}},Math.max(0,1200-(Date.now()-started)));
+      revealTimer=setTimeout(()=>{fitViewport();splash.classList.add('hidden');},Math.max(0,1200-(Date.now()-started)));
     }
-    function failure(message){status.textContent=message;retry.hidden=false;}
+    function failure(message){status.textContent=message;retry.hidden=false;proceed.hidden=false;}
     window.addEventListener('message',event=>{
       if(!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)||!event.data)return;
-      if(event.data.type==='pokedash-ready-rc2'){ready=true;refreshFit();reveal();}
-      if(event.data.type==='pokedash-error-rc2'&&!ready)failure('Caricamento non riuscito. Riprova.');
+      if(event.data.type==='pokedash-mounted-rc3'){mounted=true;refreshFit();reveal();}
+      if(event.data.type==='pokedash-ready-rc3'){ready=true;mounted=true;refreshFit();reveal();}
+      if(event.data.type==='pokedash-error-rc3'&&!mounted)failure('Caricamento non riuscito. Riprova.');
     });
     function start(){
-      ready=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);
-      splash.classList.remove('hidden');status.textContent='';retry.hidden=true;
-      frame.src=frame.dataset.src+(attempt++?'&retry='+Date.now():'');
-      watchdog=setTimeout(()=>{if(!ready)failure('Il caricamento richiede più tempo del previsto.');},25000);
+      ready=false;mounted=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);
+      childWindow=null;childOrigin=null;
+      splash.classList.remove('hidden');status.textContent='';retry.hidden=true;proceed.hidden=true;
+      frame.src=frame.dataset.src+'&attempt='+Date.now()+'-'+(++attempt);
+      watchdog=setTimeout(()=>{if(!mounted)failure('Caricamento lento. Puoi riprovare o mostrare la pagina.');},15000);
     }
     retry.addEventListener('click',start);
+    proceed.addEventListener('click',reveal);
     frame.addEventListener('load',refreshFit);
     start();
   </script>
