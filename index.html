@@ -52,13 +52,12 @@
     }
 
     #app-viewport {
-      position: absolute;
+      position: fixed;
       top: 0;
       left: env(safe-area-inset-left, 0px);
       width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-      height: 100vh;
-      height: 100dvh;
-      height: var(--edge-height, 100dvh);
+      bottom: 0;
+      height: auto;
       overflow: hidden;
     }
     #safe-area-probe {
@@ -71,9 +70,10 @@
 
     /* Schermata di benvenuto animata (Splash Screen) */
     #splash {
-      position: absolute;
+      position: fixed;
       top: 0; left: 0; right: 0;
-      height: var(--splash-height, 100dvh);
+      bottom: 0;
+      height: auto;
       z-index: 10;
       pointer-events: auto;
       background-color: var(--bg);
@@ -182,7 +182,7 @@
   <iframe 
     id="app-frame" 
     title="Pokémon Investment Dashboard"
-    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc1"
+    data-src="https://script.google.com/macros/s/AKfycbxyaFoRIZRcpXYgKx0MJNXU3UCnGKFVQisW7Eb9QGi82YJycu1geFGCWs4WMsQRvdLKwQ/exec?ui=rc2"
     allow="clipboard-read; clipboard-write">
   </iframe>
   </main>
@@ -198,18 +198,12 @@
     function fitViewport() {
       const safe = getComputedStyle(probe);
       const vv = window.visualViewport;
-      // Use full screen layout height, not a viewport reduced by safe areas.
-      const h = vv && Math.abs(vv.scale-1)<0.02 ? vv.height : window.innerHeight;
-      if (h > 0) {
-        viewport.style.setProperty('--edge-height', Math.round(h) + 'px');
-        if (!splash.style.getPropertyValue('--splash-height')) splash.style.setProperty('--splash-height',Math.round(h)+'px');
-      }
       const rect = viewport.getBoundingClientRect();
       const bottom = parseFloat(safe.paddingBottom) || 0;
       const top = parseFloat(safe.paddingTop) || 0;
       if (childWindow) childWindow.postMessage({type:'pokedash-layout-v3',
         top:top, bottom:bottom, height:rect.height,
-        visibleHeight:vv ? vv.height : window.innerHeight,
+        visibleHeight:Math.min(rect.height, vv && Math.abs(vv.scale-1)<0.02 ? vv.height : rect.height),
         standalone:standalone}, childOrigin);
     }
     window.addEventListener('message', event => {
@@ -249,8 +243,8 @@
     function failure(message){status.textContent=message;retry.hidden=false;}
     window.addEventListener('message',event=>{
       if(!/^https:\/\/(?:script\.google\.com|[a-z0-9-]+\.googleusercontent\.com)$/.test(event.origin)||!event.data)return;
-      if(event.data.type==='pokedash-ready-rc1'){ready=true;reveal();}
-      if(event.data.type==='pokedash-error-rc1'&&!ready)failure('Caricamento non riuscito. Riprova.');
+      if(event.data.type==='pokedash-ready-rc2'){ready=true;refreshFit();reveal();}
+      if(event.data.type==='pokedash-error-rc2'&&!ready)failure('Caricamento non riuscito. Riprova.');
     });
     function start(){
       ready=false;started=Date.now();clearTimeout(watchdog);clearTimeout(revealTimer);
